@@ -3,7 +3,14 @@ Prompt Gallery - ComfyUI Custom Node
 在 ComfyUI 中展示Prompt图库管理界面
 """
 
-from .nodes import PromptGallery, PromptSelector, SaveToGallery, QuickSavePrompt, PromptCategoryReader
+from .nodes import (
+    PromptGallery,
+    PromptSelector,
+    SaveToGallery,
+    QuickSavePrompt,
+    PromptCategoryReader,
+    PromptQuickPick,
+)
 
 NODE_CLASS_MAPPINGS = {
     "PromptGallery": PromptGallery,
@@ -11,6 +18,7 @@ NODE_CLASS_MAPPINGS = {
     "SaveToGallery": SaveToGallery,
     "QuickSavePrompt": QuickSavePrompt,
     "PromptCategoryReader": PromptCategoryReader,
+    "PromptQuickPick": PromptQuickPick,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -19,6 +27,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "SaveToGallery": "🎨 保存到画廊",
     "QuickSavePrompt": "🎨 快速保存Prompt",
     "PromptCategoryReader": "🎨 从分类读取Prompt",
+    "PromptQuickPick": "🎨 快速提示词",
 }
 
 WEB_DIRECTORY = "./web"

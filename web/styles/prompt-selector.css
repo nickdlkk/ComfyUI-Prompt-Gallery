@@ -2172,3 +2172,170 @@ svg.spin {
   accent-color: #4f9cf9;
   cursor: pointer;
 }
+
+/* ===== 快速提示词节点（PromptQuickPick）===== */
+.pqp-root {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+  color: #ddd;
+  font-size: 12px;
+}
+
+.pqp-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pqp-btn {
+  background: #2c2c2c;
+  color: #ddd;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  height: 24px;
+  min-width: 26px;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.pqp-btn:hover:not(:disabled) {
+  background: #383838;
+}
+
+.pqp-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pqp-search {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  background: #141414;
+  color: #ddd;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+.pqp-range {
+  width: 58px;
+  accent-color: #4f9cf9;
+  cursor: pointer;
+}
+
+.pqp-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: #9aa4b2;
+}
+
+.pqp-crumb {
+  cursor: pointer;
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+
+.pqp-crumb:hover {
+  color: #fff;
+  background: #2c2c2c;
+}
+
+.pqp-crumb.active {
+  color: #4f9cf9;
+}
+
+.pqp-badge {
+  margin-left: auto;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #1f3a5f;
+  color: #8fc0ff;
+  white-space: nowrap;
+}
+
+.pqp-badge-custom {
+  background: #3a2f1f;
+  color: #ffc98f;
+}
+
+.pqp-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pqp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pqp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pqp-row:hover {
+  background: #2a2a2a;
+}
+
+.pqp-row-active {
+  background: #1f3a5f;
+}
+
+.pqp-row-cat {
+  color: #c9d6e8;
+}
+
+.pqp-row-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pqp-row-hint {
+  font-size: 10px;
+  color: #7b8494;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pqp-row-count {
+  color: #7b8494;
+}
+
+.pqp-check {
+  width: 12px;
+  color: #4f9cf9;
+}
+
+.pqp-empty {
+  padding: 16px;
+  text-align: center;
+  color: #7b8494;
+  font-size: 12px;
+}
+
+.pqp-grid-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

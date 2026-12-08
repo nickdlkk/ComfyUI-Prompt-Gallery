@@ -816,3 +816,119 @@ class PromptCategoryReader:
         filtered = select_prompt_records(filtered, mode, count, offset)
         result = separator.join(format_prompt_record(p, property) for p in filtered)
         return (result,)
+
+
+# ===== 快速提示词节点 =====
+
+def _short_label(text: str, limit: int = 30) -> str:
+    """从提示词里截一个短标签名（用于 Prompt 的 name）。"""
+    flat = re.sub(r"\s+", " ", str(text or "")).strip()
+    if len(flat) <= limit:
+        return flat
+    return flat[: limit - 1].rstrip() + "…"
+
+
+def _short_category_name(text: str, limit: int = 24) -> str:
+    """用提示词生成分类名：折叠空白、去掉非法字符、截断。"""
+    flat = re.sub(r"\s+", " ", str(text or "")).strip()
+    cleaned = _sanitize_dir_segment(flat)
+    # 分类名里不再保留被转义出来的下划线堆
+    cleaned = re.sub(r"_{2,}", "_", cleaned).strip("_. ")
+    if len(cleaned) > limit:
+        cleaned = cleaned[:limit].rstrip("_. ")
+    return cleaned or "未命名"
+
+
+class PromptQuickPick:
+    """快速提示词：直接在节点上写提示词，运行后自动建分类 + 标签。
+
+    与 PromptSelector 的区别：
+    - 没有分区概念，单条提示词，输入框内容就是最终输出
+    - 运行时可自动把这条提示词登记进图库（一个同名分类 + 一条同名标签）
+    - 第二个输出 category_name 可接到 SaveToGallery.category，让图片直接归档
+    """
+
+    CATEGORY = "🎨 Prompt Gallery"
+    RETURN_TYPES = ("STRING", "STRING")
+    RETURN_NAMES = ("prompt_text", "category_name")
+    FUNCTION = "pick"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "prompt_text": (
+                    "STRING",
+                    {
+                        "default": "",
+                        "multiline": True,
+                        "dynamicPrompts": False,
+                        "display_name": "提示词",
+                        "tooltip": "直接输入提示词；也可以点下方图库里的标签，两者自动同步",
+                    },
+                ),
+            },
+            "optional": {
+                "auto_create": (
+                    "BOOLEAN",
+                    {
+                        "default": True,
+                        "display_name": "运行后自动建档",
+                        "tooltip": "开启后，运行时会用这条提示词建一个同名分类和一条标签（已存在则复用）",
+                    },
+                ),
+                "parent_category": (
+                    "STRING",
+                    {
+                        "default": "未分类",
+                        "display_name": "归入分类",
+                        "tooltip": "自动建出来的分类挂在这个父级下面；留空则建在根目录",
+                    },
+                ),
+                "name_length": (
+                    "INT",
+                    {
+                        "default": 24,
+                        "min": 4,
+                        "max": 80,
+                        "step": 1,
+                        "display_name": "分类名长度",
+                        "tooltip": "用提示词前 N 个字做分类名",
+                    },
+                ),
+            },
+        }
+
+    def pick(self, prompt_text, auto_create=True, parent_category="未分类", name_length=24):
+        text = (prompt_text or "").strip()
+        if not text:
+            return ("", "")
+        if not auto_create:
+            return (text, "")
+
+        try:
+            prompt_storage, _, category_storage = get_storage()
+
+            parent_path = re.sub(r"\s*/\s*", "/", (parent_category or "").strip()).strip("/")
+            if parent_path:
+                parent_cat = category_storage.ensure_category_path(parent_path)
+                if not parent_cat:
+                    print("[PromptQuickPick] 父级分类创建失败，改为根目录")
+                    parent_path = ""
+
+            leaf = _short_category_name(text, int(name_length))
+            full_path = f"{parent_path}/{leaf}" if parent_path else leaf
+            category = category_storage.ensure_category_path(full_path)
+            if not category:
+                print(f"[PromptQuickPick] 分类创建失败: {full_path}")
+                return (text, "")
+
+            category_id = category.get("id")
+            if category_id and not prompt_storage.get_prompt(category_id, text):
+                prompt_storage.add_prompt(value=text, name=_short_label(text), category_id=category_id)
+
+            category_name = category_storage.get_category_path(category_id) or category.get("name", "")
+            return (text, category_name)
+        except Exception as e:
+            print(f"[PromptQuickPick] 自动建档失败: {e}")
+            return (text, "")

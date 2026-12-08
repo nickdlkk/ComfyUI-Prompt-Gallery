@@ -669,7 +669,8 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
   const renderCoverCard = (prompt) => {
     const key = makePromptKey(prompt.categoryId, prompt.value);
     const isSelected = selectedKeys.has(key);
-    const cover = coverMap[key];
+    // 优先用 /data 返回的封面（含显式封面与默认封面），再看批量封面缓存
+    const cover = prompt.coverImagePath || coverMap[key];
     const label = prompt.name || prompt.value;
     return h(
       'div',

@@ -1,4 +1,5 @@
 """批量封面查询接口。"""
+import json
 from aiohttp import web
 import server
 from ..storage import get_storage
@@ -6,11 +7,21 @@ from ..storage import get_storage
 
 @server.PromptServer.instance.routes.get("/prompt_gallery/covers")
 async def get_covers(request):
-    """批量获取封面图路径：只回读持久化的 coverImageId（不做匹配）。"""
+    """批量获取封面图路径：优先持久化 coverImageId，缺失时回退到「默认封面」。"""
     try:
-        # 解析查询参数
-        prompts_param = request.query.get("prompts", "").strip()
-        prompt_keys = [k.strip() for k in prompts_param.split(",") if k.strip()] if prompts_param else []
+        # 解析查询参数：优先 prompts_json（JSON 数组，值里可以有逗号），兼容旧的 prompts（逗号分隔）
+        prompt_keys = []
+        prompts_json = request.query.get("prompts_json", "").strip()
+        if prompts_json:
+            try:
+                parsed = json.loads(prompts_json)
+                if isinstance(parsed, list):
+                    prompt_keys = [str(k).strip() for k in parsed if str(k).strip()]
+            except Exception as e:
+                print(f"[PromptGallery] prompts_json 解析失败: {e}")
+        if not prompt_keys:
+            prompts_param = request.query.get("prompts", "").strip()
+            prompt_keys = [k.strip() for k in prompts_param.split(",") if k.strip()] if prompts_param else []
 
         if not prompt_keys:
             return web.json_response({"covers": {}})

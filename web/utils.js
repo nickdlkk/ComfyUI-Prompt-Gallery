@@ -217,7 +217,8 @@ export async function searchAll(query, limit = 50) {
 
 export async function fetchCovers(promptKeys = []) {
   const params = new URLSearchParams();
-  if (promptKeys.length > 0) params.set('prompts', promptKeys.join(','));
+  // 用 JSON 数组传参：Prompt 值里常含逗号，逗号分隔的 CSV 会被截断
+  if (promptKeys.length > 0) params.set('prompts_json', JSON.stringify(promptKeys));
   const response = await fetch(`/prompt_gallery/covers?${params.toString()}`);
   if (!response.ok) {
     throw new Error('获取封面失败');

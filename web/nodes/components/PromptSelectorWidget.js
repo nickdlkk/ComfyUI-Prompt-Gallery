@@ -53,6 +53,7 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
     categories,
     selectedKeys,
     selectedCategories,
+    selectedPromptsCache,
     loading,
     searchQuery,
     sortBy,

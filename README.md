@@ -4,6 +4,27 @@
 
 交流与问题反馈：QQ群 `1082160486`
 
+## 本仓库改动（nickdlkk fork）
+
+本仓库 fork 自 [Lotus0614/ComfyUI-Prompt-Gallery](https://github.com/Lotus0614/ComfyUI-Prompt-Gallery)，基线为上游 v1.2.8（commit `0753455`）。在原功能与既有数据结构完全兼容的前提下（新增字段均可缺省，旧数据无需迁移），新增「保存即归类 + 封面/默认提示词驱动选词」能力：
+
+- **保存图片时归档到分类**：`SaveToGallery` 新增三个控件
+  - `分类名称（可新建）`：填名称即归档到该分类，不存在会自动创建，多级分类用 `/` 分隔（如 `人物/古装`）
+  - `选择已有分类`：下拉选择已存在的分类（列表在 ComfyUI 启动时读取，新建分类后需刷新页面或重启）
+  - `按分类保存子文件夹`：开启后图片保存到 `output/<分类路径>/`，文件名前缀仍可用 `prefix` 或外部连线
+  - 图片映射额外写入 `categoryId`，PNG 文本块（tEXt）额外写入 `categoryId` / `categoryName`
+- **分类支持默认提示词与封面图**：分类新增 `defaultPrompt`、`coverImagePath` 字段；新增 `GET /prompt_gallery/categories/{id}/images`（分类及子分类下的图片）与 `POST /prompt_gallery/categories/{id}/cover`（设置/清除封面）
+- **Prompt 选择器按分类取词**：在 `Prompt选择` 节点中选中分类时，输出优先级为 **分类封面图的提示词 → 分类默认提示词 → 分类内全部提示词拼接**
+- **画廊新增「本分类图片」面板**：进入分类即可看到归档到该分类的图片及其提示词；分类卡片与选择器中的分类行会显示封面缩略图和默认提示词摘要
+
+安装本 fork：
+
+```bash
+git clone https://github.com/nickdlkk/ComfyUI-Prompt-Gallery.git
+```
+
+> 注意：版本号仍与上游一致（1.2.8），**不要用 ComfyUI-Manager 的「更新」功能升级本插件**，否则会被上游代码覆盖；升级请使用 `git pull` 后重启 ComfyUI。
+
 ![Prompt Gallery](assets/demo1.png)
 ![Prompt Selector](assets/demo2.png)
 ![Image Gallery](assets/demo3.png)
@@ -20,10 +41,10 @@
 
 ## 安装
 
-在 ComfyUI 的 `custom_nodes` 目录执行：
+在 ComfyUI 的 `custom_nodes` 目录执行（本 fork，含上方新增功能；上游为 [Lotus0614](https://github.com/Lotus0614/ComfyUI-Prompt-Gallery)）：
 
 ```bash
-git clone https://github.com/Lotus0614/ComfyUI-Prompt-Gallery.git
+git clone https://github.com/nickdlkk/ComfyUI-Prompt-Gallery.git
 ```
 
 安装依赖：

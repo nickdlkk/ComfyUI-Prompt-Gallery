@@ -412,3 +412,51 @@ class ImageMappingStorage(SplitJsonStorage):
                 if query in prompt_string:
                     index[value].append(mapping)
         return index
+
+    @staticmethod
+    def _created_at(mapping: dict) -> int:
+        file_info = mapping.get("fileInfo") or {}
+        try:
+            return int(file_info.get("createdAt") or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    def get_default_covers_by_prompt_values(self, prompt_values: List[str]) -> Dict[str, str]:
+        """默认封面：为没有显式封面的 Prompt 取「第一张（最早生成）」匹配图片。
+
+        返回 {prompt_value: image_path}；没有匹配图片的 value 不出现在结果中。
+        """
+        values = [v for v in prompt_values if v]
+        if not values:
+            return {}
+        result: Dict[str, str] = {}
+        for value, mappings in self.build_prompt_index_for_values(values).items():
+            if not mappings:
+                continue
+            earliest = min(mappings, key=self._created_at)
+            path = earliest.get("imagePath") or ""
+            if path:
+                result[value] = path
+        return result
+
+    def get_default_covers_by_category_ids(self, category_ids: List[str]) -> Dict[str, str]:
+        """默认封面：按 categoryId 归档关系，取每个分类最早生成的那张图片。
+
+        返回 {category_id: image_path}。
+        """
+        wanted = {cid for cid in category_ids if cid}
+        if not wanted:
+            return {}
+        best: Dict[str, tuple] = {}
+        for mapping in self.get_all_mappings():
+            cid = mapping.get("categoryId")
+            if cid not in wanted:
+                continue
+            ts = self._created_at(mapping)
+            path = mapping.get("imagePath") or ""
+            if not path:
+                continue
+            current = best.get(cid)
+            if current is None or ts < current[0]:
+                best[cid] = (ts, path)
+        return {cid: path for cid, (_ts, path) in best.items()}

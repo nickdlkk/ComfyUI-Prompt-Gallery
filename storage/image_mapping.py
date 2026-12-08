@@ -217,10 +217,23 @@ class ImageMappingStorage(SplitJsonStorage):
                 if item.get("generate_prompt") is not None:
                     gp = item["generate_prompt"]
                     mapping["generatePrompt"] = json.dumps(gp, ensure_ascii=False) if isinstance(gp, (dict, list)) else gp
+                if item.get("category_id"):
+                    mapping["categoryId"] = item["category_id"]
                 data["mappings"].append(mapping)
                 count += 1
             self._write_data(data)
             return count
+
+    def get_mappings_by_category(self, category_ids: List[str]) -> List[dict]:
+        """
+        获取显式绑定到指定分类（含传入的多个分类ID）的图片索引。
+        仅匹配通过 SaveToGallery 传入分类后写入的 categoryId，不做 promptString 推断。
+        """
+        ids = {cid for cid in (category_ids or []) if cid}
+        if not ids:
+            return []
+        mappings = self.get_all_mappings()
+        return [m for m in mappings if m.get("categoryId") in ids]
 
     def get_mappings_by_prompt(self, prompt_value: str) -> List[dict]:
         """

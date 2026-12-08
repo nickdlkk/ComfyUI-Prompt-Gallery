@@ -38,6 +38,12 @@ _prompt_match_lock = threading.Lock()
 _quick_save_prompt_lock = threading.Lock()
 
 
+def _sanitize_dir_segment(name: str) -> str:
+    """把分类名转成安全目录名：去掉路径分隔符和 Windows 非法字符。"""
+    cleaned = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", str(name or "")).strip().strip(".")
+    return cleaned or "category"
+
+
 class PromptGallery:
     """画师图库节点 - 管理面板"""
 
@@ -115,8 +121,36 @@ class PromptSelector:
         return self._process_v1_metadata(metadata_dict, metadata)
 
     def _resolve_category_to_prompts(self, category_id, all_prompts, category_storage):
-        """解析分类及其所有子分类，收集所有画师名"""
-        # 先获取所有后代分类ID（含自身），O(C)
+        """
+        解析分类的输出内容，优先级：
+        1) 分类封面图对应的 promptString（保存该图时写入的提示词）
+        2) 分类创建/编辑时填写的默认提示词
+        3) 兜底：收集该分类及其所有子分类下的 Prompt 值
+        """
+        category = None
+        try:
+            category = category_storage.get_category_by_id(category_id)
+        except Exception as e:
+            print(f"[PromptSelector] 读取分类失败: {e}")
+
+        if category:
+            cover_path = (category.get("coverImagePath") or "").strip()
+            if cover_path:
+                try:
+                    _, mapping_storage, _ = get_storage()
+                    mapping = mapping_storage.get_mappings_by_image(cover_path)
+                    cover_prompt = ((mapping or {}).get("promptString") or "").strip()
+                except Exception as e:
+                    cover_prompt = ""
+                    print(f"[PromptSelector] 读取分类封面提示词失败: {e}")
+                if cover_prompt:
+                    return [cover_prompt]
+
+            default_prompt = (category.get("defaultPrompt") or "").strip()
+            if default_prompt:
+                return [default_prompt]
+
+        # 兜底：先获取所有后代分类ID（含自身），O(C)
         descendant_ids = set(category_storage.get_descendant_ids(category_id))
         # 再从 prompts 中过滤，O(P)
         names = []
@@ -431,6 +465,21 @@ class SaveToGallery:
 
     @classmethod
     def INPUT_TYPES(cls):
+        try:
+            _, _, category_storage = get_storage()
+            options = []
+            for cat in category_storage.get_all_categories():
+                if cat.get("id") == "root":
+                    continue
+                path = category_storage.get_category_path(cat["id"])
+                if path:
+                    options.append(path)
+            options = sorted(set(options))
+        except Exception as e:
+            print(f"[SaveToGallery] 读取分类列表失败: {e}")
+            options = []
+        category_options = ["（不指定）"] + options
+
         return {
             "required": {
                 "images": ("IMAGE",),
@@ -443,6 +492,21 @@ class SaveToGallery:
                     "display_name": "自动补充prompt封面",
                     "tooltip": "开启后，每次生成如果命中的prompt没有封面会自动为其补充封面，如果数据量较大可能会比较慢",
                 }),
+                "category": ("STRING", {
+                    "default": "",
+                    "display_name": "分类名称（可新建）",
+                    "tooltip": "填写分类名称，不存在时自动创建；多级分类用 / 分隔，如 人物/古装。留空则使用右侧选择。",
+                }),
+                "category_select": (category_options, {
+                    "default": "（不指定）",
+                    "display_name": "选择已有分类",
+                    "tooltip": "列表在 ComfyUI 启动时读取；新建分类后需刷新页面或重启才能出现在这里",
+                }),
+                "use_category_folder": ("BOOLEAN", {
+                    "default": True,
+                    "display_name": "按分类保存子文件夹",
+                    "tooltip": "开启后图片保存到 output/<分类路径>/ 下；关闭则沿用 prefix 的目录部分",
+                }),
             },
             "hidden": {
                 "prompt": "PROMPT",
@@ -450,7 +514,9 @@ class SaveToGallery:
             }
         }
 
-    def save_image(self, images, prompt_string="", prefix="prompt_gallery/AG", auto_fill_cover=True, prompt=None, extra_pnginfo=None):
+    def save_image(self, images, prompt_string="", prefix="prompt_gallery/AG", auto_fill_cover=True,
+                   category="", category_select="（不指定）", use_category_folder=True,
+                   prompt=None, extra_pnginfo=None):
         """
         保存图片；图片索引写入、Prompt 匹配和补封面异步执行，不阻塞返回。
         :param prefix: 保存路径前缀，支持 strftime 时间格式化（如 "gallery/%Y/%m/AG"）
@@ -472,11 +538,34 @@ class SaveToGallery:
         now = time.time()
         now_struct = time.localtime(now)
 
+        # 解析目标分类：自定义分类名优先，其次下拉选择；不存在时自动创建
+        prompt_storage, mapping_storage, category_storage = get_storage()
+        target_category = None
+        category_path_name = ""
+        category_input = (category or "").strip()
+        if not category_input:
+            selected = (category_select or "").strip()
+            if selected and selected not in ("（不指定）",):
+                category_input = selected
+        if category_input:
+            try:
+                target_category = category_storage.ensure_category_path(category_input)
+                if target_category:
+                    category_path_name = category_storage.get_category_path(target_category["id"])
+            except Exception as exc:
+                print(f"[SaveToGallery] 解析分类失败: {exc}")
+
         parts = prefix.rsplit("/", 1)
         if len(parts) == 2:
             dir_template, file_prefix = parts
         else:
             dir_template, file_prefix = "", parts[0]
+
+        # 开启「按分类保存子文件夹」时，用分类路径覆盖目录部分
+        if target_category and bool(use_category_folder) and category_path_name:
+            dir_template = "/".join(
+                _sanitize_dir_segment(seg) for seg in category_path_name.split("/") if seg.strip()
+            )
 
         # 对目录和文件名前缀都应用 strftime 时间格式化
         dir_path = time.strftime(dir_template, now_struct) if dir_template else ""
@@ -488,9 +577,11 @@ class SaveToGallery:
 
         # 预序列化 PNG 公共 metadata（循环内每张图内容相同）
         prompt_json = json.dumps(prompt) if prompt is not None else None
-        gallery_json = json.dumps({
-            "promptString": prompt_string or "",
-        })
+        gallery_payload = {"promptString": prompt_string or ""}
+        if target_category and target_category.get("id"):
+            gallery_payload["categoryId"] = target_category["id"]
+            gallery_payload["categoryName"] = category_path_name
+        gallery_json = json.dumps(gallery_payload, ensure_ascii=False)
         extra_pnginfo_items = []
         if extra_pnginfo is not None:
             for key, value in extra_pnginfo.items():
@@ -545,12 +636,15 @@ class SaveToGallery:
                 }
 
                 # 收集映射数据，循环结束后批量写入
-                pending_mappings.append({
+                mapping_item = {
                     "image_path": image_path,
                     "file_info": file_info,
                     "prompt_string": prompt_string or "",
                     "generate_prompt": prompt,
-                })
+                }
+                if target_category:
+                    mapping_item["category_id"] = target_category.get("id")
+                pending_mappings.append(mapping_item)
 
                 print(f"[SaveToGallery] 已保存: {filename}")
 

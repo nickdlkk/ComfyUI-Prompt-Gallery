@@ -7,6 +7,7 @@ import { h } from '../lib/preact.mjs';
 import { useMemo, useCallback } from '../lib/hooks.mjs';
 import { GalleryCard } from './GalleryCard.js';
 import { CategoryCard } from './CategoryCard.js';
+import { CategoryImagesPanel } from './CategoryImagesPanel.js';
 import { LazyList } from './LazyList.js';
 import { useGallery } from './GalleryContext.js';
 import { computeSizeVars } from './SizePresets.js';
@@ -141,12 +142,16 @@ export function GalleryGrid() {
   );
 
   if (allItems.length === 0) {
-    return h('div', { class: 'gallery-empty' }, '没有找到匹配的内容');
+    return h('div', { class: 'gallery-grid-wrapper' }, [
+      h(CategoryImagesPanel, { categoryId: ctx.currentCategory }),
+      h('div', { class: 'gallery-empty' }, '没有找到匹配的内容'),
+    ]);
   }
 
   const isAdaptive = ctx.cardLayoutMode === 'adaptive';
 
   return h('div', { class: 'gallery-grid-wrapper' }, [
+    h(CategoryImagesPanel, { categoryId: ctx.currentCategory }),
     h(LazyList, {
       items: allItems,
       renderItem,

@@ -123,3 +123,103 @@
     font-size: 14px;
     margin: 0 4px;
 }
+
+/* ===== 分类封面 / 默认提示词 / 分类图片面板（fork 扩展） ===== */
+.category-cover-img {
+    width: var(--card-category-icon-size, 48px);
+    height: var(--card-category-icon-size, 48px);
+    object-fit: cover;
+    border-radius: 8px;
+    display: block;
+}
+
+.category-default-prompt {
+    font-size: 11px;
+    color: var(--descrip-text, #999);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.category-images-panel {
+    margin: 0 0 12px 0;
+    border: 1px solid var(--border-color, #444);
+    border-radius: 8px;
+    background: var(--comfy-menu-bg, rgba(0, 0, 0, 0.15));
+}
+
+.category-images-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.category-images-title { flex: 1; }
+.category-images-loading { font-size: 12px; color: var(--descrip-text, #999); }
+.category-images-toggle { color: var(--descrip-text, #999); }
+
+.category-images-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 8px;
+    padding: 0 10px 10px;
+}
+
+.category-image-item {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    overflow: hidden;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: #000;
+    cursor: pointer;
+}
+
+.category-image-item.is-cover { border-color: var(--g-accent, #4a9eff); }
+
+.category-image-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.category-image-cover-badge {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 10px;
+    color: #fff;
+    background: rgba(74, 158, 255, 0.9);
+}
+
+.category-image-copy {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    padding: 2px 6px;
+    border: none;
+    border-radius: 3px;
+    font-size: 11px;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.7);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+.category-image-item:hover .category-image-copy { opacity: 1; }
+
+.category-images-empty,
+.category-images-more {
+    padding: 0 10px 10px;
+    font-size: 12px;
+    color: var(--descrip-text, #999);
+}

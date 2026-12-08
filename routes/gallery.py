@@ -43,7 +43,21 @@ async def get_gallery_data(request):
 
         return web.json_response({
             "prompts": result_prompts,
-            "childCategories": [{"id": c.get("id"), "name": c.get("name"), "parentId": c.get("parentId"), "metadata": c.get("metadata", {})} for c in child_categories],
+            "childCategories": [{
+                "id": c.get("id"),
+                "name": c.get("name"),
+                "parentId": c.get("parentId"),
+                "defaultPrompt": c.get("defaultPrompt") or "",
+                "coverImagePath": c.get("coverImagePath") or "",
+                "metadata": c.get("metadata", {}),
+            } for c in child_categories],
+            "category": {
+                "id": category.get("id"),
+                "name": category.get("name"),
+                "parentId": category.get("parentId"),
+                "defaultPrompt": category.get("defaultPrompt") or "",
+                "coverImagePath": category.get("coverImagePath") or "",
+            },
             "totalCount": len(result_prompts),
             "categoryId": category_id,
             "generatedAt": int(__import__('time').time() * 1000)

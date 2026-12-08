@@ -15,7 +15,7 @@ import { showToast } from '../../components/Toast.js';
 import { useBodyRender } from './hooks/useBodyRender.js';
 import { AddPromptDialog } from '../../components/AddPromptDialog.js';
 import { CategoryDialog } from '../../components/CategoryDialog.js';
-import { addCategory, Storage } from '../../utils.js';
+import { addCategory, Storage, buildImageUrl } from '../../utils.js';
 import { updateCategoryMetadata, updatePromptMetadata } from '../../services/promptApi.js';
 
 // 辅助函数：构建面包屑路径
@@ -420,7 +420,10 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
         title: '单击选择分类，双击进入分类',
       },
       [
-        h('span', { class: 'prompt-selector-category-icon' }, h(Icon, { name: 'folder', size: 16 })),
+        cat.coverImagePath
+          ? h('span', { class: 'prompt-selector-category-icon prompt-selector-category-cover' },
+              h('img', { src: buildImageUrl(cat.coverImagePath), alt: cat.name, loading: 'lazy' }))
+          : h('span', { class: 'prompt-selector-category-icon' }, h(Icon, { name: 'folder', size: 16 })),
         h('span', { class: 'prompt-selector-item-content' }, [
           h('span', { class: 'prompt-selector-category-name' }, [
             cat.name,

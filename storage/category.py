@@ -102,6 +102,8 @@ class CategoryStorage(SplitJsonStorage):
                 "parentId": parent_id,
                 "order": max_order + 1,
                 "createdAt": int(time.time() * 1000),
+                "defaultPrompt": "",
+                "coverImagePath": "",
                 "metadata": {}
             }
             if target_file:
@@ -166,6 +168,8 @@ class CategoryStorage(SplitJsonStorage):
                     for key, value in kwargs.items():
                         if key in ["name", "order", "parentId"]:
                             cat[key] = value
+                        elif key in ["defaultPrompt", "coverImagePath"]:
+                            cat[key] = str(value or "").strip()
                         elif key == "metadata":
                             if not isinstance(cat.get("metadata"), dict):
                                 cat["metadata"] = {}
@@ -173,6 +177,56 @@ class CategoryStorage(SplitJsonStorage):
                     self._write_data(data)
                     return True
             return False
+
+    def get_child_by_name(self, parent_id: str, name: str) -> Optional[dict]:
+        """按父级和名称查找直接子分类"""
+        for child in self.get_children(parent_id):
+            if child.get("name") == name:
+                return child
+        return None
+
+    def get_category_path(self, category_id: str) -> str:
+        """返回分类的名称路径（如 '人物/古装'），root 返回空字符串"""
+        parts = []
+        seen = set()
+        current_id: Optional[str] = category_id
+        while current_id:
+            current = self.get_category_by_id(current_id)
+            if not current or current.get("id") in seen:
+                break
+            seen.add(current.get("id"))
+            parent_id = current.get("parentId")
+            if not parent_id:
+                break
+            parts.append(current.get("name") or "")
+            current_id = parent_id
+        return "/".join(reversed([p for p in parts if p]))
+
+    def ensure_category_path(self, path: str) -> Optional[dict]:
+        """
+        按名称路径查找分类，不存在时逐级创建。
+        :param path: '人物' 或 '人物/古装'，也接受 '>'、'\\' 分隔
+        :return: 末级分类 dict；path 为空返回 None
+        """
+        import re
+        segments = [s.strip() for s in re.split(r"[/\\>]", path or "") if s.strip()]
+        if not segments:
+            return None
+
+        parent_id = "root"
+        category = None
+        for name in segments:
+            child = self.get_child_by_name(parent_id, name)
+            if child is None:
+                # 分类名称全局唯一：其他父级下已存在同名分类时复用，避免重复创建失败
+                existing = next(
+                    (c for c in self.get_all_categories() if c.get("name") == name),
+                    None,
+                )
+                child = existing or self.add_category(name, parent_id)
+            category = child
+            parent_id = child.get("id") or "root"
+        return category
 
     def get_descendant_ids(self, category_id: str) -> List[str]:
         """获取指定分类及其所有后代的ID列表"""

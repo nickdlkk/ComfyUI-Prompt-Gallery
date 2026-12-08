@@ -2053,3 +2053,12 @@ svg.spin {
   font-size: 12px;
   color: #666;
 }
+
+/* 分类封面缩略图（fork 扩展） */
+.prompt-selector-category-cover img {
+  width: 20px;
+  height: 20px;
+  object-fit: cover;
+  border-radius: 3px;
+  display: block;
+}

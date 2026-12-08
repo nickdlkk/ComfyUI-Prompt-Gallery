@@ -7,6 +7,7 @@ import { useEffect, useRef } from '../lib/hooks.mjs';
 import { Icon } from '../lib/icons.mjs';
 import { BaseCard } from './BaseCard.js';
 import { useContextMenu } from './ContextMenu.js';
+import { buildImageUrl } from '../utils.js';
 
 export function CategoryCard({
   category,
@@ -102,12 +103,31 @@ export function CategoryCard({
       onContextMenu: handleContextMenu,
     },
     [
-      // 文件夹图标
-      h('div', { class: 'category-icon' }, h(Icon, { name: 'folder', size: 48 })),
+      // 有封面用封面图，否则用文件夹图标
+      h(
+        'div',
+        { class: 'category-icon' },
+        category.coverImagePath
+          ? h('img', {
+              class: 'category-cover-img',
+              src: buildImageUrl(category.coverImagePath),
+              alt: category.name,
+              loading: 'lazy',
+            })
+          : h(Icon, { name: 'folder', size: 48 }),
+      ),
       category.metadata?.pinned && h('span', { class: 'gallery-pinned-badge', title: '已置顶' }, h(Icon, { name: 'bookmark', size: 12 })),
 
       // 分类信息
-      h('div', { class: 'category-info' }, [h('div', { class: 'category-name' }, category.name)]),
+      h('div', { class: 'category-info' }, [
+        h('div', { class: 'category-name' }, category.name),
+        category.defaultPrompt &&
+          h(
+            'div',
+            { class: 'category-default-prompt', title: category.defaultPrompt },
+            category.defaultPrompt,
+          ),
+      ]),
     ],
   );
 }

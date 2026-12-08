@@ -2151,3 +2151,24 @@ svg.spin {
 .prompt-selector-cover-category .prompt-selector-cover-name {
   font-weight: 600;
 }
+
+/* 封面大小（列数）滑杆：与画廊弹窗的卡片大小滑杆同款交互 */
+.prompt-selector-cover-size {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px;
+}
+
+.prompt-selector-cover-size-label {
+  font-size: 10px;
+  color: #7b8494;
+  line-height: 1;
+}
+
+.prompt-selector-cover-size input[type='range'] {
+  width: 56px;
+  height: 14px;
+  accent-color: #4f9cf9;
+  cursor: pointer;
+}

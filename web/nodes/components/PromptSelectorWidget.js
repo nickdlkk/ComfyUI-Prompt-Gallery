@@ -99,6 +99,27 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
   });
   const [coverMap, setCoverMap] = useState({});
 
+  // 封面大小（列数）控制：与画廊「卡片大小」滑杆同款交互，网格按它计算最小列宽
+  const [coverScale, setCoverScale] = useState(() => {
+    try {
+      const saved = parseFloat(localStorage.getItem('promptGallery.selectorCoverSize'));
+      if (!isNaN(saved)) return Math.min(1.5, Math.max(0.5, saved));
+      return Storage.getCardSize();
+    } catch (e) {
+      return 1;
+    }
+  });
+
+  const handleCoverScaleChange = (value) => {
+    const val = Math.min(1.5, Math.max(0.5, parseFloat(value) || 1));
+    setCoverScale(val);
+    try {
+      localStorage.setItem('promptGallery.selectorCoverSize', String(val));
+    } catch (e) {
+      /* 忽略隐私模式下的写入失败 */
+    }
+  };
+
   const toggleViewMode = () => {
     const next = viewMode === 'grid' ? 'list' : 'grid';
     setViewMode(next);
@@ -544,6 +565,21 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
           },
           h(Icon, { name: viewMode === 'grid' ? 'clipboard-list' : 'grid-3x3', size: 14 }),
         ),
+        // 封面视图下提供列数（封面大小）滑杆，交互与画廊弹窗一致
+        viewMode === 'grid' &&
+          h('div', { class: 'prompt-selector-cover-size' }, [
+            h('span', { class: 'prompt-selector-cover-size-label' }, '◡'),
+            h('input', {
+              type: 'range',
+              min: '0.5',
+              max: '1.5',
+              step: '0.05',
+              value: coverScale,
+              title: `封面大小 ${Math.round(coverScale * 100)}%（越小列数越多）`,
+              onInput: (e) => handleCoverScaleChange(e.target.value),
+            }),
+            h('span', { class: 'prompt-selector-cover-size-label' }, '◠'),
+          ]),
         h(
           'button',
           {
@@ -807,7 +843,10 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
       return h('div', { class: 'prompt-selector-list' }, [
         h(
           'div',
-          { class: 'prompt-selector-cover-grid' },
+          {
+            class: 'prompt-selector-cover-grid',
+            style: `grid-template-columns: repeat(auto-fill, minmax(${Math.round(110 * coverScale)}px, 1fr));`,
+          },
           listItems.map((item) =>
             item.type === 'category' ? renderCategoryCoverCard(item.data) : renderCoverCard(item.data),
           ),

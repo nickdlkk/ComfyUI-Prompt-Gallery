@@ -3,11 +3,18 @@
  * 封装所有与Prompt相关的 API 调用
  */
 
+import { notifyGalleryDataChanged } from '../utils.js';
+
 async function requestJson(url, options = {}, fallbackMessage = '请求失败') {
   const response = await fetch(url, options);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(data.error || fallbackMessage);
+  }
+  const method = (options.method || 'GET').toUpperCase();
+  if (method !== 'GET') {
+    // 写操作后通知 Prompt选择节点等刷新分类/Prompt 缓存
+    notifyGalleryDataChanged();
   }
   return data;
 }

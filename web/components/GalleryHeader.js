@@ -23,6 +23,32 @@ export function GalleryHeader() {
     ),
   );
 
+  // 当前所在分类（面包屑中最后一个非 Prompt 项，是完整分类对象）
+  const currentCategoryItem = (ctx.categoryPath || [])
+    .filter((item) => item && item.type !== 'prompt')
+    .slice(-1)[0];
+
+  // 已进入某个分类（非根）时，顶部直接提供编辑入口，不必再回外面右键卡片
+  if (
+    isGallery &&
+    !ctx.isSelectorMode &&
+    ctx.currentCategory &&
+    ctx.currentCategory !== 'root' &&
+    currentCategoryItem
+  ) {
+    buttons.push(
+      h(
+        'button',
+        {
+          class: 'gallery-modal-btn',
+          title: '编辑当前分类：名称 / 默认提示词 / 封面',
+          onClick: () => ctx.handleEditCategory(currentCategoryItem),
+        },
+        [h(Icon, { name: 'edit', size: 14 }), ` 编辑「${currentCategoryItem.name || '分类'}」`],
+      ),
+    );
+  }
+
   // 画廊视图才显示的管理按钮
   if (isGallery && !ctx.isSelectorMode) {
     buttons.push(
@@ -49,6 +75,21 @@ export function GalleryHeader() {
           onClick: () => ctx.setShowImportZipDialog(true),
         },
         [h(Icon, { name: 'upload', size: 14 }), ' 导入'],
+      ),
+    );
+  }
+
+  // Prompt详情视图：顶部提供编辑入口
+  if (isPrompt && !ctx.isSelectorMode && ctx.currentPrompt) {
+    buttons.push(
+      h(
+        'button',
+        {
+          class: 'gallery-modal-btn',
+          title: '编辑当前 Prompt：名称 / 内容 / 所属分类',
+          onClick: () => ctx.openEditDialog(ctx.currentPrompt),
+        },
+        [h(Icon, { name: 'edit', size: 14 }), ' 编辑Prompt'],
       ),
     );
   }

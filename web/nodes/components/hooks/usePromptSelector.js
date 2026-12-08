@@ -5,7 +5,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from '../../../lib/hooks.mjs';
 import { useNodeSync } from './useNodeSync.js';
 import { usePartitionState } from './usePartitionState.js';
-import { searchAll, batchResolve, fetchCovers } from '../../../utils.js';
+import { searchAll, batchResolve, fetchCovers, fetchCategories, flattenCategories, GALLERY_DATA_CHANGED_EVENT } from '../../../utils.js';
 
 // 辅助函数：构建面包屑路径
 function buildBreadcrumbPath(categoryId, categories) {
@@ -200,6 +200,30 @@ export function usePromptSelector(nodeInstance, selectedInput, metadataInput) {
   useEffect(() => {
     hydrateAll();
   }, [selectedKeys, selectedCategories]);
+
+  // 画廊里改名/换封面/增删分类或 Prompt 后，刷新本节点的分类列表与缓存
+  useEffect(() => {
+    const handleDataChanged = async () => {
+      coversCacheRef.current = {};
+      try {
+        const tree = await fetchCategories();
+        const flat = flattenCategories(tree.categories || []);
+        mergeCategories([{ id: 'root', name: '根分类', parentId: null }, ...flat]);
+
+        const resp = await fetch(`/prompt_gallery/data?category=${currentCategory}`);
+        const data = await resp.json();
+        setPrompts(data.prompts || []);
+        if (data.childCategories) {
+          mergeCategories(data.childCategories);
+        }
+      } catch (err) {
+        console.error('[PromptSelector] Failed to refresh after data change:', err);
+      }
+    };
+
+    window.addEventListener(GALLERY_DATA_CHANGED_EVENT, handleDataChanged);
+    return () => window.removeEventListener(GALLERY_DATA_CHANGED_EVENT, handleDataChanged);
+  }, [currentCategory, mergeCategories]);
 
   // 加载画师列表（根据分类筛选）
   useEffect(() => {

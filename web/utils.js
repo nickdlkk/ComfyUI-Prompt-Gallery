@@ -2,6 +2,18 @@
  * 工具函数模块
  */
 
+/** 画廊数据（分类/Prompt）发生变更时派发的全局事件名 */
+export const GALLERY_DATA_CHANGED_EVENT = 'prompt-gallery:data-changed';
+
+/** 通知页面上其他组件（如 Prompt选择节点）刷新分类/Prompt 缓存 */
+export function notifyGalleryDataChanged() {
+  try {
+    window.dispatchEvent(new CustomEvent(GALLERY_DATA_CHANGED_EVENT));
+  } catch (err) {
+    console.warn('[PromptGallery] dispatch data-changed failed:', err);
+  }
+}
+
 /**
  * 扁平化分类树（将嵌套 children 展开为一维数组）
  */
@@ -175,7 +187,9 @@ export async function addCategory(data) {
     const error = await response.json();
     throw new Error(error.error || '添加分类失败');
   }
-  return await response.json();
+  const result = await response.json();
+  notifyGalleryDataChanged();
+  return result;
 }
 
 export async function updateCategory(categoryId, data) {
@@ -188,7 +202,9 @@ export async function updateCategory(categoryId, data) {
     const error = await response.json();
     throw new Error(error.error || '更新分类失败');
   }
-  return await response.json();
+  const result = await response.json();
+  notifyGalleryDataChanged();
+  return result;
 }
 
 export async function searchAll(query, limit = 50) {

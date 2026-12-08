@@ -1,8 +1,7 @@
 /**
  * Prompt Quick Pick Node
- * 「🎨 快速提示词」节点：顶部原生提示词输入框 + 下方图库选择区
- *
- * 与 PromptsSelector 的关系：独立节点，不含分区，只做单选 + 输入框同步
+ * 「🎨 快速提示词」节点：完全复用 PromptSelectorWidget 的样式与功能，
+ * 只把上半区的“分区列表”换成可拖动调高的提示词输入框；下半区与原「Prompt选择」一致。
  */
 
 import { app } from '../../../scripts/app.js';
@@ -23,56 +22,58 @@ app.registerExtension({
     nodeType.prototype.onNodeCreated = function () {
       onNodeCreated?.apply(this, arguments);
 
-      this.setSize([440, 680]);
+      this.setSize([470, 700]);
 
       const nodeInstance = this;
       const textWidget = this.widgets?.find((w) => w.name === 'prompt_text');
 
-      // 提示词输入框：多行文本，给一个固定可见高度
+      // 输入框画在复用的 PromptSelectorWidget 上半区，原生 widget 只存值
       if (textWidget) {
-        textWidget.options = textWidget.options || {};
-        textWidget.options.multiline = true;
-        const originalCompute = textWidget.computeSize?.bind(textWidget);
-        textWidget.computeSize = (width) => {
-          const size = originalCompute ? originalCompute(width) : [width, 24];
-          return [size[0], Math.max(size[1], 80)];
-        };
-        textWidget.inputEl?.setAttribute?.('rows', '4');
+        textWidget.computeSize = () => [0, -4];
+        textWidget.draw = () => {};
+        textWidget.type = 'hidden';
       }
 
-      const container = $el('div.pqp-container', {
+      const container = $el('div.prompt-selector-widget', {
         style: {
           width: '100%',
+          minHeight: '260px',
           height: '100%',
-          minHeight: '360px',
           background: '#1e1e1e',
           borderRadius: '8px',
-          padding: '8px',
+          padding: '12px',
           boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column',
+          gap: '10px',
           overflow: 'hidden',
         },
       });
 
-      container.innerHTML = '<div class="pqp-empty">Loading prompt picker…</div>';
+      container.innerHTML = '<div class="prompt-selector-loading">Loading quick prompt picker…</div>';
 
-      const domWidget = this.addDOMWidget('prompt_quick_pick_widget', 'div', container, {
+      this.addDOMWidget('prompt_quick_pick_widget', 'div', container, {
         onDraw: () => {},
       });
-      if (domWidget) {
-        domWidget.computeSize = (width) => [width, 380];
-        domWidget.serialize = false;
-      }
 
       setTimeout(async () => {
         try {
-          const { PromptQuickPickWidget } = await import('./components/PromptQuickPickWidget.js');
-          render(h(PromptQuickPickWidget, { nodeInstance, textWidget }), container);
+          // 直接复用原 Prompt选择节点的组件，不另写一套
+          const { PromptSelectorWidget } = await import('./components/PromptSelectorWidget.js');
+          render(
+            h(PromptSelectorWidget, {
+              nodeInstance,
+              selectedInput: null,
+              metadataInput: null,
+              quickMode: true,
+              textWidget,
+            }),
+            container,
+          );
         } catch (error) {
           console.error('[PromptQuickPick] Failed to load widget:', error);
           container.innerHTML =
-            '<div class="pqp-empty" style="color:#ff4444;">加载失败，请刷新页面重试</div>';
+            '<div class="prompt-selector-loading" style="color:#ff4444;">加载失败，请刷新页面重试</div>';
         }
       }, 100);
     };

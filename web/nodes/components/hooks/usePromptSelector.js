@@ -29,7 +29,7 @@ function buildBreadcrumbPath(categoryId, categories) {
   return path;
 }
 
-export function usePromptSelector(nodeInstance, selectedInput, metadataInput) {
+export function usePromptSelector(nodeInstance, selectedInput, metadataInput, options = {}) {
   // 基础状态管理
   const [prompts, setPrompts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -473,6 +473,9 @@ export function usePromptSelector(nodeInstance, selectedInput, metadataInput) {
     selectedKeys,
     selectedPromptsCache,
     partitionData,
+    quickMode: options.quickMode,
+    textWidget: options.textWidget,
+    externalTextRef: options.externalTextRef,
   });
 
   // 分类切换处理

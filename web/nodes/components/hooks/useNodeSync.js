@@ -11,8 +11,29 @@ export function useNodeSync({
   selectedKeys,
   selectedPromptsCache,
   partitionData,
+  quickMode = false,
+  textWidget = null,
+  externalTextRef = null,
 }) {
   const updateNodeValue = useCallback(() => {
+    // 快速提示词模式：选中项（单个）写进 prompt_text 隐藏 widget，不碰分区 metadata
+    if (quickMode) {
+      const firstKey = Array.from(selectedKeys)[0];
+      const prompt = firstKey ? selectedPromptsCache[firstKey] : null;
+      const text = prompt ? (prompt.value || '') : '';
+      if (text && externalTextRef && text !== externalTextRef.current) {
+        externalTextRef.current = text;
+        if (textWidget) textWidget.value = text;
+        if (nodeInstance?.inputs) {
+          const ti = nodeInstance.inputs.findIndex((i) => i.name === 'prompt_text');
+          if (ti >= 0) nodeInstance.inputs[ti].value = text;
+        }
+      }
+      nodeInstance?.graph?.change?.();
+      nodeInstance?.setDirtyCanvas?.(true, true);
+      return;
+    }
+
     // 构建 v1 格式的 partitions（每个分区携带 orderItems）
     const partitions = partitionData.partitions.map((p) => ({
       id: p.id,
@@ -57,7 +78,7 @@ export function useNodeSync({
       nodeInstance.graph.change();
     }
     nodeInstance.setDirtyCanvas(true, true);
-  }, [nodeInstance, selectedInput, metadataInput, selectedKeys, selectedPromptsCache, partitionData]);
+  }, [nodeInstance, selectedInput, metadataInput, selectedKeys, selectedPromptsCache, partitionData, quickMode, textWidget, externalTextRef]);
 
   // 自动同步：当关键状态变化时更新节点值（使用 rAF 防抖，合并同一次事件循环中的多次状态更新）
   useEffect(() => {

@@ -45,7 +45,9 @@ function comparePinned(a, b) {
   return Number(isPinned(b)) - Number(isPinned(a));
 }
 
-export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInput }) {
+export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInput, quickMode = false, textWidget = null }) {
+  // 快速提示词模式：记录最后一次由“选中标签”写入的文本，避免覆盖用户手输
+  const quickTextRef = useRef(null);
   const {
     prompts,
     categories,
@@ -84,7 +86,11 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
     makePromptKey,
     coversCache,
     fetchCoversByIds,
-  } = usePromptSelector(nodeInstance, selectedInput, metadataInput);
+  } = usePromptSelector(nodeInstance, selectedInput, metadataInput, {
+    quickMode,
+    textWidget,
+    externalTextRef: quickTextRef,
+  });
 
   // 使用图片预览 hook（支持按需获取封面）
   const { showPreview, removePreview } = useImagePreview(coversCache, fetchCoversByIds);
@@ -98,6 +104,9 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
     }
   });
   const [coverMap, setCoverMap] = useState({});
+
+  // 快速提示词模式：顶部输入框（高度由通用的分隔条拖动控制）
+  const [quickText, setQuickText] = useState(() => textWidget?.value || '');
 
   // 封面大小（列数）控制：与画廊「卡片大小」滑杆同款交互，网格按它计算最小列宽
   const [coverScale, setCoverScale] = useState(() => {
@@ -253,6 +262,70 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
       onCategorySelectionChange: setGalleryCategorySelection,
     });
   };
+
+  // ===== 快速提示词模式：顶部输入框 + 单选 =====
+  const writeQuickText = useCallback(
+    (value) => {
+      quickTextRef.current = value;
+      setQuickText(value);
+      if (textWidget) textWidget.value = value;
+      if (nodeInstance?.inputs) {
+        const ti = nodeInstance.inputs.findIndex((i) => i.name === 'prompt_text');
+        if (ti >= 0) nodeInstance.inputs[ti].value = value;
+      }
+      nodeInstance?.graph?.change?.();
+      nodeInstance?.setDirtyCanvas?.(true, true);
+    },
+    [nodeInstance, textWidget],
+  );
+
+  const handlePromptClick = useCallback(
+    (prompt, event) => {
+      if (!quickMode) {
+        toggleSelection(prompt.categoryId, prompt.value, event?.shiftKey);
+        return;
+      }
+      // 单选：清掉其它已选项，再把当前项写进输入框
+      const key = makePromptKey(prompt.categoryId, prompt.value);
+      Array.from(selectedKeys).forEach((k) => {
+        if (k !== key) {
+          const p = selectedPromptsCache[k];
+          if (p) setGalleryPromptSelection(p, false);
+        }
+      });
+      setGalleryPromptSelection(prompt, true);
+    },
+    [quickMode, toggleSelection, selectedKeys, selectedPromptsCache, setGalleryPromptSelection, makePromptKey],
+  );
+
+  // 外部（工作流载入 / 节点同步）改动 widget 时，输入框跟着刷新
+  useEffect(() => {
+    if (!quickMode || !textWidget) return;
+    const timer = setInterval(() => {
+      const value = textWidget.value || '';
+      if (value !== quickText) setQuickText(value);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [quickMode, textWidget, quickText]);
+
+  const renderQuickInput = () =>
+    h('div', { class: 'prompt-selector-quick-input' }, [
+      h('textarea', {
+        class: 'prompt-selector-quick-textarea',
+        value: quickText,
+        placeholder: '直接输入提示词，或点下方图库里的标签自动填入…',
+        onInput: (e) => {
+          const value = e.target.value;
+          writeQuickText(value);
+          // 手输内容 = 解除标签绑定
+          Array.from(selectedKeys).forEach((k) => {
+            const p = selectedPromptsCache[k];
+            if (p) setGalleryPromptSelection(p, false);
+          });
+        },
+      }),
+      h('div', { class: 'prompt-selector-quick-hint' }, '拖动下方分隔条可调高度；点标签自动填入'),
+    ]);
 
   // 渲染分区配置面板到 body
   useEffect(() => {
@@ -649,7 +722,7 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
       {
         key: key,
         class: `prompt-selector-item ${isSelected ? 'selected' : ''}`,
-        onClick: (e) => toggleSelection(prompt.categoryId, prompt.value, e.shiftKey),
+        onClick: (e) => handlePromptClick(prompt, e),
         onMouseEnter: (e) => handleMouseEnter(prompt, e),
         onMouseLeave: () => handleMouseLeave(),
         onContextMenu: (e) => {
@@ -714,7 +787,7 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
         key,
         class: `prompt-selector-cover-card ${isSelected ? 'selected' : ''}`,
         title: prompt.value,
-        onClick: (e) => toggleSelection(prompt.categoryId, prompt.value, e.shiftKey),
+        onClick: (e) => handlePromptClick(prompt, e),
         onMouseEnter: (e) => handleMouseEnter(prompt, e),
         onMouseLeave: () => handleMouseLeave(),
         onContextMenu: (e) => {
@@ -891,14 +964,14 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
 
   // 处理全局配置保存
   return h('div', { class: 'prompt-selector-container', ref: containerRef }, [
-    // 已选择区域（分区列表）
+    // 上半区：原节点是分区列表；快速提示词节点是可拖动调高的输入框
     h(
       'div',
       {
         class: 'prompt-selector-section',
         style: { flex: `${splitPercent} 1 0%` },
       },
-      [renderSelectedPrompts()],
+      [quickMode ? renderQuickInput() : renderSelectedPrompts()],
     ),
 
     // 拖拽分隔条

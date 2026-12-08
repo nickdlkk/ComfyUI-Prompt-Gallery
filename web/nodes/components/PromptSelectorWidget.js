@@ -89,6 +89,46 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
   // 使用图片预览 hook（支持按需获取封面）
   const { showPreview, removePreview } = useImagePreview(coversCache, fetchCoversByIds);
 
+  // 视图模式：列表 / 封面网格（记在 localStorage，全局生效）
+  const [viewMode, setViewMode] = useState(() => {
+    try {
+      return localStorage.getItem('promptGallery.selectorView') === 'grid' ? 'grid' : 'list';
+    } catch (e) {
+      return 'list';
+    }
+  });
+  const [coverMap, setCoverMap] = useState({});
+
+  const toggleViewMode = () => {
+    const next = viewMode === 'grid' ? 'list' : 'grid';
+    setViewMode(next);
+    try {
+      localStorage.setItem('promptGallery.selectorView', next);
+    } catch (e) {
+      /* 忽略隐私模式下的写入失败 */
+    }
+  };
+
+  // 封面视图下按需拉取当前可见 Prompt 的封面
+  useEffect(() => {
+    if (viewMode !== 'grid') return undefined;
+    const keys = filteredPrompts.map((p) => makePromptKey(p.categoryId, p.value));
+    if (keys.length === 0) return undefined;
+    let cancelled = false;
+    (async () => {
+      await fetchCoversByIds(keys);
+      if (cancelled) return;
+      const next = {};
+      for (const k of keys) {
+        if (coversCache[k]) next[k] = coversCache[k];
+      }
+      setCoverMap((prev) => ({ ...prev, ...next }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, filteredPrompts, fetchCoversByIds, coversCache]);
+
   // 使用右键菜单 hook
   const { showContextMenu } = useContextMenu();
 
@@ -499,6 +539,15 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
           'button',
           {
             class: 'prompt-selector-refresh-button',
+            onClick: toggleViewMode,
+            title: viewMode === 'grid' ? '切换为列表视图' : '切换为封面视图（显示封面图）',
+          },
+          h(Icon, { name: viewMode === 'grid' ? 'clipboard-list' : 'grid-3x3', size: 14 }),
+        ),
+        h(
+          'button',
+          {
+            class: 'prompt-selector-refresh-button',
             onClick: handleRefresh,
             disabled: refreshing,
             title: '刷新',
@@ -615,6 +664,117 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
   };
 
   /**
+   * 渲染封面网格中的 Prompt 卡片
+   */
+  const renderCoverCard = (prompt) => {
+    const key = makePromptKey(prompt.categoryId, prompt.value);
+    const isSelected = selectedKeys.has(key);
+    const cover = coverMap[key];
+    const label = prompt.name || prompt.value;
+    return h(
+      'div',
+      {
+        key,
+        class: `prompt-selector-cover-card ${isSelected ? 'selected' : ''}`,
+        title: prompt.value,
+        onClick: (e) => toggleSelection(prompt.categoryId, prompt.value, e.shiftKey),
+        onMouseEnter: (e) => handleMouseEnter(prompt, e),
+        onMouseLeave: () => handleMouseLeave(),
+        onContextMenu: (e) => {
+          e.preventDefault();
+          showContextMenu(e, [
+            {
+              icon: 'copy',
+              label: '复制文本',
+              action: () => {
+                navigator.clipboard.writeText(prompt.value).then(
+                  () => showToast('已复制', 'success'),
+                  () => showToast('复制失败', 'error'),
+                );
+              },
+            },
+            {
+              icon: 'image',
+              label: '在画廊中打开',
+              action: () => {
+                if (window.__openPromptGalleryTo) {
+                  window.__openPromptGalleryTo({
+                    type: 'prompt',
+                    categoryId: prompt.categoryId,
+                    promptName: prompt.name,
+                  });
+                }
+              },
+            },
+          ]);
+        },
+      },
+      [
+        h(
+          'div',
+          { class: 'prompt-selector-cover-thumb' },
+          cover
+            ? h('img', { src: buildImageUrl(cover), alt: label, loading: 'lazy' })
+            : h('div', { class: 'prompt-selector-cover-empty' }, (label || '无封面').slice(0, 6)),
+        ),
+        h('div', { class: 'prompt-selector-cover-name' }, [
+          prompt.metadata?.pinned && h(Icon, { name: 'bookmark', size: 10 }),
+          label,
+        ]),
+      ],
+    );
+  };
+
+  /**
+   * 渲染封面网格中的分类卡片（无封面时显示分类名）
+   */
+  const renderCategoryCoverCard = (cat) => {
+    const isSelected = selectedCategories.has(cat.id);
+    const handleClick = (e) => {
+      if (categoryClickTimerRef.current) clearTimeout(categoryClickTimerRef.current);
+      const shiftKey = e.shiftKey;
+      categoryClickTimerRef.current = setTimeout(() => {
+        toggleCategorySelection(cat.id, shiftKey);
+        categoryClickTimerRef.current = null;
+      }, 220);
+    };
+    const handleDoubleClick = () => {
+      if (categoryClickTimerRef.current) {
+        clearTimeout(categoryClickTimerRef.current);
+        categoryClickTimerRef.current = null;
+      }
+      handleCategoryChange(cat.id);
+    };
+    return h(
+      'div',
+      {
+        key: cat.id,
+        class: `prompt-selector-cover-card prompt-selector-cover-category ${isSelected ? 'selected' : ''} ${
+          currentCategory === cat.id ? 'active' : ''
+        }`,
+        title: `${cat.name}（单击选择，双击进入）`,
+        onClick: handleClick,
+        onDblClick: handleDoubleClick,
+      },
+      [
+        h(
+          'div',
+          { class: 'prompt-selector-cover-thumb' },
+          cat.coverImagePath
+            ? h('img', { src: buildImageUrl(cat.coverImagePath), alt: cat.name, loading: 'lazy' })
+            : h('div', { class: 'prompt-selector-cover-empty prompt-selector-cover-folder' }, [
+                h(Icon, { name: 'folder', size: 22 }),
+              ]),
+        ),
+        h('div', { class: 'prompt-selector-cover-name' }, [
+          cat.metadata?.pinned && h(Icon, { name: 'bookmark', size: 10 }),
+          cat.name,
+        ]),
+      ],
+    );
+  };
+
+  /**
    * 渲染Prompt列表（包含分类和Prompt）- 使用 LazyList 懒加载
    */
   const renderPromptList = () => {
@@ -640,6 +800,30 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
       if (item.type === 'category') return renderCategoryCard(item.data, isSearching);
       return renderPromptItem(item.data, isSearching);
     };
+
+    // 封面视图：网格展示封面缩略图
+    if (viewMode === 'grid') {
+      return h('div', { class: 'prompt-selector-list' }, [
+        h(
+          'div',
+          { class: 'prompt-selector-cover-grid' },
+          listItems.map((item) =>
+            item.type === 'category' ? renderCategoryCoverCard(item.data) : renderCoverCard(item.data),
+          ),
+        ),
+        listItems.length === 0 &&
+          h(
+            'div',
+            { class: 'prompt-selector-empty-prompts' },
+            isSearching ? '没有找到匹配结果' : '没有找到Prompt',
+          ),
+        h(
+          'div',
+          { class: 'prompt-selector-hint' },
+          '封面视图：无封面的项显示名称；单击选择，双击分类进入；悬停可看大图',
+        ),
+      ]);
+    }
 
     return h('div', { class: 'prompt-selector-list' }, [
       h(LazyList, {

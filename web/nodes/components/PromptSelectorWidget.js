@@ -15,7 +15,7 @@ import { showToast } from '../../components/Toast.js';
 import { useBodyRender } from './hooks/useBodyRender.js';
 import { AddPromptDialog } from '../../components/AddPromptDialog.js';
 import { CategoryDialog } from '../../components/CategoryDialog.js';
-import { addCategory, Storage, buildImageUrl } from '../../utils.js';
+import { addCategory, Storage, buildImageUrl, fetchGalleryData } from '../../utils.js';
 import { updateCategoryMetadata, updatePromptMetadata } from '../../services/promptApi.js';
 
 // 辅助函数：构建面包屑路径
@@ -92,6 +92,25 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
     textWidget,
     externalTextRef: quickTextRef,
   });
+
+  // 选中项缓存可能还没水合完成，此时用 key（categoryId:value）还原一个最小 Prompt 对象
+  const promptFromKey = useCallback((key) => {
+    const idx = key.indexOf(':');
+    const categoryId = idx >= 0 ? key.substring(0, idx) : 'root';
+    const value = idx >= 0 ? key.substring(idx + 1) : key;
+    return { categoryId, value, name: value };
+  }, []);
+
+  const clearSelectionExcept = useCallback(
+    (keepKey) => {
+      Array.from(selectedKeys).forEach((k) => {
+        if (k === keepKey) return;
+        setGalleryPromptSelection(selectedPromptsCache[k] ?? promptFromKey(k), false);
+      });
+      Array.from(selectedCategories).forEach((id) => setGalleryCategorySelection({ id }, false));
+    },
+    [selectedKeys, selectedCategories, selectedPromptsCache, setGalleryPromptSelection, setGalleryCategorySelection, promptFromKey],
+  );
 
   // 使用图片预览 hook（支持按需获取封面）
   const { showPreview, removePreview } = useImagePreview(coversCache, fetchCoversByIds);
@@ -280,6 +299,45 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
     [nodeInstance, textWidget],
   );
 
+  // 快速模式：点分类也要按「封面图提示词 > 默认提示词 > 分类内提示词」写入输入框
+  const handleCategorySelect = useCallback(
+    (catId, shiftKey) => {
+      if (!quickMode) {
+        toggleCategorySelection(catId, shiftKey);
+        return;
+      }
+      clearSelectionExcept(null);
+      toggleCategorySelection(catId, false);
+    },
+    [quickMode, toggleCategorySelection, clearSelectionExcept],
+  );
+
+  useEffect(() => {
+    if (!quickMode || selectedCategories.size !== 1) return;
+    const catId = Array.from(selectedCategories)[0];
+    let cancelled = false;
+    (async () => {
+      try {
+        let text = '';
+        try {
+          const resp = await fetch(`/prompt_gallery/categories/${catId}/images?limit=10`);
+          const imgs = await resp.json();
+          const cover = (imgs.images || []).find((i) => i.isCover);
+          if (cover?.promptString) text = cover.promptString;
+        } catch (e) { /* 分类图片接口不可用则走默认提示词 */ }
+        if (!text) {
+          const data = await fetchGalleryData(catId);
+          if (data.category?.defaultPrompt) text = data.category.defaultPrompt;
+          else text = (data.prompts || []).map((p) => p.value).filter(Boolean).join(', ');
+        }
+        if (!cancelled && text) writeQuickText(text);
+      } catch (e) {
+        console.error('[PromptQuickPick] 分类取词失败:', e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [quickMode, selectedCategories, writeQuickText]);
+
   const handlePromptClick = useCallback(
     (prompt, event) => {
       if (!quickMode) {
@@ -287,13 +345,7 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
         return;
       }
       // 单选：清掉其它已选项，再把当前项写进输入框
-      const key = makePromptKey(prompt.categoryId, prompt.value);
-      Array.from(selectedKeys).forEach((k) => {
-        if (k !== key) {
-          const p = selectedPromptsCache[k];
-          if (p) setGalleryPromptSelection(p, false);
-        }
-      });
+      clearSelectionExcept(makePromptKey(prompt.categoryId, prompt.value));
       setGalleryPromptSelection(prompt, true);
     },
     [quickMode, toggleSelection, selectedKeys, selectedPromptsCache, setGalleryPromptSelection, makePromptKey],
@@ -319,10 +371,7 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
           const value = e.target.value;
           writeQuickText(value);
           // 手输内容 = 解除标签绑定
-          Array.from(selectedKeys).forEach((k) => {
-            const p = selectedPromptsCache[k];
-            if (p) setGalleryPromptSelection(p, false);
-          });
+          clearSelectionExcept(null);
         },
       }),
       h('div', { class: 'prompt-selector-quick-hint' }, '拖动下方分隔条可调高度；点标签自动填入'),
@@ -500,7 +549,7 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
       if (categoryClickTimerRef.current) clearTimeout(categoryClickTimerRef.current);
       const shiftKey = e.shiftKey;
       categoryClickTimerRef.current = setTimeout(() => {
-        toggleCategorySelection(cat.id, shiftKey);
+        handleCategorySelect(cat.id, shiftKey);
         categoryClickTimerRef.current = null;
       }, 220);
     };
@@ -845,7 +894,7 @@ export function PromptSelectorWidget({ nodeInstance, selectedInput, metadataInpu
       if (categoryClickTimerRef.current) clearTimeout(categoryClickTimerRef.current);
       const shiftKey = e.shiftKey;
       categoryClickTimerRef.current = setTimeout(() => {
-        toggleCategorySelection(cat.id, shiftKey);
+        handleCategorySelect(cat.id, shiftKey);
         categoryClickTimerRef.current = null;
       }, 220);
     };

@@ -509,6 +509,7 @@ export function usePromptSelector(nodeInstance, selectedInput, metadataInput, op
     categories,
     selectedKeys,
     selectedCategories,
+    selectedPromptsCache,
     loading,
     searchQuery,
 

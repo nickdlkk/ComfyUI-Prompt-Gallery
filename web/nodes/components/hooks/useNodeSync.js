@@ -19,8 +19,15 @@ export function useNodeSync({
     // 快速提示词模式：选中项（单个）写进 prompt_text 隐藏 widget，不碰分区 metadata
     if (quickMode) {
       const firstKey = Array.from(selectedKeys)[0];
-      const prompt = firstKey ? selectedPromptsCache[firstKey] : null;
-      const text = prompt ? (prompt.value || '') : '';
+      let prompt = firstKey ? selectedPromptsCache[firstKey] : null;
+      if (firstKey && !prompt) {
+        const idx = firstKey.indexOf(':');
+        prompt = {
+          categoryId: idx >= 0 ? firstKey.substring(0, idx) : 'root',
+          value: idx >= 0 ? firstKey.substring(idx + 1) : firstKey,
+        };
+      }
+      const text = prompt ? prompt.value : '';
       if (text && externalTextRef && text !== externalTextRef.current) {
         externalTextRef.current = text;
         if (textWidget) textWidget.value = text;
